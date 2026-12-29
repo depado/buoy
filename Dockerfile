@@ -24,7 +24,7 @@ RUN go mod verify
 COPY . .
 RUN GOOS=$TARGETOS GOARCH=$TARGETARCH make daemon
 
-FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS alpine
+FROM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS alpine
 RUN apk add --no-cache openssh-client
 COPY --from=builder /app/buoy /usr/local/bin/buoy
 COPY --from=builder /usr/local/bin/restic /usr/local/bin/restic
