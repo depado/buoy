@@ -283,6 +283,56 @@ func TestMarkOrphaned(t *testing.T) {
 	}
 }
 
+// A recreated container (new ID, same name/project/service) resolves to the
+// same repo URLs as its predecessor. Removing the old container afterwards
+// must not orphan repos that the replacement container now owns.
+func TestMarkOrphaned_RepoTakenOverByRecreatedContainer(t *testing.T) {
+	r := newTestRegistry(t)
+
+	old := testContainer("myapp", "project", "web")
+	if _, err := r.SyncContainer(old, types.BackupConfig{}); err != nil {
+		t.Fatalf("SyncContainer(old): %v", err)
+	}
+
+	recreated := testContainer("myapp", "project", "web")
+	recreated.ID = "def456"
+	if _, err := r.SyncContainer(recreated, types.BackupConfig{}); err != nil {
+		t.Fatalf("SyncContainer(recreated): %v", err)
+	}
+
+	if err := r.MarkOrphaned(old.ID); err != nil {
+		t.Fatalf("MarkOrphaned(old): %v", err)
+	}
+
+	entries, err := r.ListRepos()
+	if err != nil {
+		t.Fatalf("ListRepos: %v", err)
+	}
+	if len(entries) != 2 {
+		t.Fatalf("expected 2 entries, got %d", len(entries))
+	}
+	for _, e := range entries {
+		if e.Orphaned {
+			t.Errorf("entry %q orphaned although container %q owns it", e.URL, recreated.ID)
+		}
+		if e.ContainerID != recreated.ID {
+			t.Errorf("entry %q owner: got %q, want %q", e.URL, e.ContainerID, recreated.ID)
+		}
+	}
+
+	// Removing the current owner still orphans the repos.
+	if err := r.MarkOrphaned(recreated.ID); err != nil {
+		t.Fatalf("MarkOrphaned(recreated): %v", err)
+	}
+	entries, err = r.ListRepos(OnlyOrphaned())
+	if err != nil {
+		t.Fatalf("ListRepos(OnlyOrphaned): %v", err)
+	}
+	if len(entries) != 2 {
+		t.Fatalf("expected 2 orphaned entries after removing owner, got %d", len(entries))
+	}
+}
+
 func TestMarkOrphaned_UnknownContainer(t *testing.T) {
 	r := newTestRegistry(t)
 	if err := r.MarkOrphaned("nonexistent"); err != nil {

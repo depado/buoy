@@ -250,6 +250,13 @@ func (r *Registry) MarkOrphaned(containerID string) error {
 			if err := json.Unmarshal(rd, &entry); err != nil {
 				return fmt.Errorf("unmarshal repo entry %s: %w", repo, err)
 			}
+			// A recreated container (new ID, same name/project/service)
+			// resolves to the same repo URLs and takes over the entry on
+			// sync. Removing its predecessor must not orphan a repo that
+			// the replacement container still owns.
+			if entry.ContainerID != containerID {
+				continue
+			}
 			entry.Orphaned = true
 			nd, err := json.Marshal(entry)
 			if err != nil {
