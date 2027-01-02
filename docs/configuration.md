@@ -70,6 +70,33 @@ BUOY_RESTIC_REPO_S3_PASSWORD=s3-password
 
 Repo names must match `[a-zA-Z0-9][a-zA-Z0-9_-]*`.
 
+Environment variables can also fill in missing `url` and `password` fields for
+a repo declared in the YAML config, while non-empty YAML fields keep
+precedence. This lets you keep non-secret options such as `timeout` in the
+config and inject credentials from the environment:
+
+```yaml
+restic:
+  repos:
+    leafcloud:
+      timeout: "30m"
+```
+
+```sh
+BUOY_RESTIC_REPO_LEAFCLOUD_URL=swift:my-container:/buoy
+BUOY_RESTIC_REPO_LEAFCLOUD_PASSWORD=restic-repo-password
+```
+
+Make sure those variables reach the **buoy container** (for example via
+`env_file:` or `environment:` in Compose). A `.env` file next to
+`compose.yaml` is only used by Compose for variable substitution unless it is
+referenced explicitly.
+
+Backend-specific credentials (for example `AWS_*` for S3 or `OS_*`/`ST_*` for
+OpenStack Swift) are inherited from the buoy process environment as well. The
+per-repo `password` is always the restic repository password, not a cloud
+provider password.
+
 ### Existing repositories only
 
 `require_existing: true` disables automatic `restic init` for that repo. Use

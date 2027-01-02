@@ -108,6 +108,49 @@ func TestScanEnvRepos(t *testing.T) {
 		}
 	})
 
+	t.Run("env fills missing fields of config repo", func(t *testing.T) {
+		t.Setenv("BUOY_RESTIC_REPO_LEAFCLOUD_URL", "swift:container:/buoy")
+		t.Setenv("BUOY_RESTIC_REPO_LEAFCLOUD_PASSWORD", "env-pass")
+
+		rc := &ResticConf{
+			Repos: map[string]RepoConfig{
+				"leafcloud": {Timeout: "30m", RequireExisting: true},
+			},
+		}
+		ScanEnvRepos(rc)
+
+		c := rc.Repos["leafcloud"]
+		if c.URL != "swift:container:/buoy" {
+			t.Errorf("URL: got %q, want env value", c.URL)
+		}
+		if c.Password != "env-pass" {
+			t.Errorf("Password: got %q, want env value", c.Password)
+		}
+		if c.Timeout != "30m" || !c.RequireExisting {
+			t.Errorf("config fields should be preserved, got %+v", c)
+		}
+	})
+
+	t.Run("env fills only the missing config field", func(t *testing.T) {
+		t.Setenv("BUOY_RESTIC_REPO_LOCAL_URL", "/env-backup")
+		t.Setenv("BUOY_RESTIC_REPO_LOCAL_PASSWORD", "env-pass")
+
+		rc := &ResticConf{
+			Repos: map[string]RepoConfig{
+				"local": {URL: "/cfg-backup"},
+			},
+		}
+		ScanEnvRepos(rc)
+
+		c := rc.Repos["local"]
+		if c.URL != "/cfg-backup" {
+			t.Errorf("URL: config file should win, got %q", c.URL)
+		}
+		if c.Password != "env-pass" {
+			t.Errorf("Password: got %q, want env value", c.Password)
+		}
+	})
+
 	t.Run("repo without password uses global", func(t *testing.T) {
 		t.Setenv("BUOY_RESTIC_REPO_LOCAL_URL", "/backup")
 

@@ -162,17 +162,28 @@ func ScanEnvRepos(rc *ResticConf) {
 			continue
 		}
 
-		if _, exists := rc.Repos[name]; exists {
-			continue
+		c, inConfig := rc.Repos[name]
+		if !inConfig {
+			c = discovered[name]
 		}
-
-		c := discovered[name]
-		if field == "url" {
-			c.URL = val
+		// Non-empty config values win; env fills missing URL/password fields
+		// so a config entry can keep timeout/require_existing while secrets
+		// come from the environment.
+		switch field {
+		case "url":
+			if strings.TrimSpace(c.URL) == "" {
+				c.URL = val
+			}
+		case "password":
+			if c.Password == "" {
+				c.Password = val
+			}
+		}
+		if inConfig {
+			rc.Repos[name] = c
 		} else {
-			c.Password = val
+			discovered[name] = c
 		}
-		discovered[name] = c
 	}
 
 	for name, c := range discovered {
