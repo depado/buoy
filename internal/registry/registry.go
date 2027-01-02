@@ -241,7 +241,27 @@ func (r *Registry) MarkOrphaned(containerID string) error {
 			return fmt.Errorf("unmarshal container repos: %w", err)
 		}
 
+		// Repos shared with another container (a recreated container or a
+		// compose replica) are still owned, so only orphan unshared ones.
+		shared := make(map[string]bool)
+		c := cb.Cursor()
+		for k, v := c.First(); k != nil; k, v = c.Next() {
+			if string(k) == containerID {
+				continue
+			}
+			var other []string
+			if err := json.Unmarshal(v, &other); err != nil {
+				return fmt.Errorf("unmarshal container repos %s: %w", string(k), err)
+			}
+			for _, repo := range other {
+				shared[repo] = true
+			}
+		}
+
 		for _, repo := range repos {
+			if shared[repo] {
+				continue
+			}
 			rd := rb.Get([]byte(repo))
 			if rd == nil {
 				continue

@@ -283,6 +283,89 @@ func TestMarkOrphaned(t *testing.T) {
 	}
 }
 
+func TestMarkOrphaned_RepoTakenOverByRecreatedContainer(t *testing.T) {
+	r := newTestRegistry(t)
+
+	old := testContainer("myapp", "project", "web")
+	if _, err := r.SyncContainer(old, types.BackupConfig{}); err != nil {
+		t.Fatalf("SyncContainer(old): %v", err)
+	}
+
+	recreated := testContainer("myapp", "project", "web")
+	recreated.ID = "def456"
+	if _, err := r.SyncContainer(recreated, types.BackupConfig{}); err != nil {
+		t.Fatalf("SyncContainer(recreated): %v", err)
+	}
+
+	if err := r.MarkOrphaned(old.ID); err != nil {
+		t.Fatalf("MarkOrphaned(old): %v", err)
+	}
+
+	entries, err := r.ListRepos(ExcludeOrphaned())
+	if err != nil {
+		t.Fatalf("ListRepos(ExcludeOrphaned): %v", err)
+	}
+	if len(entries) != 2 {
+		t.Fatalf("expected 2 active entries, got %d", len(entries))
+	}
+	for _, e := range entries {
+		if e.ContainerID != recreated.ID {
+			t.Errorf("entry %q owner: got %q, want %q", e.URL, e.ContainerID, recreated.ID)
+		}
+	}
+
+	if err := r.MarkOrphaned(recreated.ID); err != nil {
+		t.Fatalf("MarkOrphaned(recreated): %v", err)
+	}
+	entries, err = r.ListRepos(OnlyOrphaned())
+	if err != nil {
+		t.Fatalf("ListRepos(OnlyOrphaned): %v", err)
+	}
+	if len(entries) != 2 {
+		t.Fatalf("expected 2 orphaned entries after removing owner, got %d", len(entries))
+	}
+}
+
+func TestMarkOrphaned_RepoSharedByReplica(t *testing.T) {
+	r := newTestRegistry(t)
+
+	a := testContainer("app-1", "project", "web")
+	a.ID = "aaa"
+	if _, err := r.SyncContainer(a, types.BackupConfig{}); err != nil {
+		t.Fatalf("SyncContainer(a): %v", err)
+	}
+
+	b := testContainer("app-2", "project", "web")
+	b.ID = "bbb"
+	if _, err := r.SyncContainer(b, types.BackupConfig{}); err != nil {
+		t.Fatalf("SyncContainer(b): %v", err)
+	}
+
+	// b synced last, so it owns the repo entries. Removing it must not orphan
+	// repos still referenced by replica a.
+	if err := r.MarkOrphaned(b.ID); err != nil {
+		t.Fatalf("MarkOrphaned(b): %v", err)
+	}
+	entries, err := r.ListRepos(ExcludeOrphaned())
+	if err != nil {
+		t.Fatalf("ListRepos(ExcludeOrphaned): %v", err)
+	}
+	if len(entries) != 2 {
+		t.Fatalf("expected 2 active entries while replica a remains, got %d", len(entries))
+	}
+
+	if err := r.MarkOrphaned(a.ID); err != nil {
+		t.Fatalf("MarkOrphaned(a): %v", err)
+	}
+	entries, err = r.ListRepos(OnlyOrphaned())
+	if err != nil {
+		t.Fatalf("ListRepos(OnlyOrphaned): %v", err)
+	}
+	if len(entries) != 2 {
+		t.Fatalf("expected 2 orphaned entries after removing last replica, got %d", len(entries))
+	}
+}
+
 func TestMarkOrphaned_UnknownContainer(t *testing.T) {
 	r := newTestRegistry(t)
 	if err := r.MarkOrphaned("nonexistent"); err != nil {
